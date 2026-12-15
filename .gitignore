@@ -1,0 +1,31 @@
+# Local toolchains & caches
+.dotnet/
+.nuget/
+
+# Build outputs & live runtime data (installers go to GitHub Releases)
+dist/
+*.apk
+*.aab
+*.exe
+*.msi
+*.jks
+*.keystore
+
+# Android / Gradle
+Android/.gradle/
+Android/build/
+Android/*/build/
+Android/local.properties
+Android/.idea/
+*.iml
+
+# .NET / Visual Studio
+PC/**/bin/
+PC/**/obj/
+.vs/
+*.user
+*.suo
+
+# OS / Editor
+.DS_Store
+Thumbs.db
