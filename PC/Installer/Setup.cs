@@ -255,6 +255,7 @@ namespace PhoneDropInstaller
                         }
                     }
 
+                    RegisterContextMenu(exePath, targetDir);
                     CreateUninstaller(targetDir, exePath);
                 });
 
@@ -352,12 +353,45 @@ namespace PhoneDropInstaller
             lnk.Save();
         }
 
+        private static void RegisterContextMenu(string exePath, string targetDir)
+        {
+            var cmd = "\"" + exePath + "\" \"%1\"";
+            string[] roots = new string[]
+            {
+                @"Software\Classes\*\shell\PhoneDrop",
+                @"Software\Classes\Directory\shell\PhoneDrop"
+            };
+            foreach (var sub in roots)
+            {
+                using (var k = Registry.CurrentUser.CreateSubKey(sub))
+                {
+                    if (k != null)
+                    {
+                        k.SetValue("", "用 PhoneDrop 发送到手机");
+                        k.SetValue("Icon", exePath);
+                    }
+                }
+                using (var ck = Registry.CurrentUser.CreateSubKey(sub + @"\command"))
+                {
+                    if (ck != null) ck.SetValue("", cmd);
+                }
+            }
+
+            var sendToLnk = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.SendTo),
+                "PhoneDrop (发送到手机).lnk");
+            CreateShortcut(sendToLnk, exePath, targetDir, "用 PhoneDrop 发送到手机");
+        }
+
         private static void CreateUninstaller(string targetDir, string exePath)
         {
             var uninstallBat = Path.Combine(targetDir, "Uninstall.bat");
             var desktopLnk = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
                 "PhoneDrop.lnk");
+            var sendToLnk = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.SendTo),
+                "PhoneDrop (发送到手机).lnk");
             var startMenuDir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.Programs),
                 "PhoneDrop");
@@ -367,8 +401,11 @@ namespace PhoneDropInstaller
             bat.AppendLine("chcp 65001 >nul");
             bat.AppendLine("taskkill /F /IM PhoneDrop.exe >nul 2>&1");
             bat.AppendLine("reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\" /v PhoneDrop /f >nul 2>&1");
+            bat.AppendLine("reg delete \"HKCU\\Software\\Classes\\*\\shell\\PhoneDrop\" /f >nul 2>&1");
+            bat.AppendLine("reg delete \"HKCU\\Software\\Classes\\Directory\\shell\\PhoneDrop\" /f >nul 2>&1");
             bat.AppendLine("reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\PhoneDrop\" /f >nul 2>&1");
             bat.AppendLine("del /F /Q \"" + desktopLnk + "\" >nul 2>&1");
+            bat.AppendLine("del /F /Q \"" + sendToLnk + "\" >nul 2>&1");
             bat.AppendLine("rmdir /S /Q \"" + startMenuDir + "\" >nul 2>&1");
             bat.AppendLine("start /b \"\" cmd /c \"timeout /t 1 /nobreak >nul & rmdir /S /Q \\\"" + targetDir + "\\\"\"");
             bat.AppendLine("echo PhoneDrop 已卸载。");

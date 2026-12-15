@@ -71,6 +71,19 @@ public partial class MainWindow : Window
         _tray.DoubleClick += (_, _) => ShowMain();
     }
 
+    public void ShowFromExternal() { ShowMain(); }
+
+    public void QueueFromExternal(IEnumerable<string> paths)
+    {
+        int n = QueuePaths(paths);
+        if (n > 0)
+        {
+            var online = App.Server.Devices.Any(d => (DateTime.Now - d.Value).TotalSeconds < 45);
+            var tip = $"已加入发送队列：{n} 个文件" + (online ? "" : "（手机上线后自动接收）");
+            try { _tray?.ShowBalloonTip(2500, "PhoneDrop", tip, Forms.ToolTipIcon.Info); } catch { }
+        }
+    }
+
     private void ShowMain() { Show(); WindowState = WindowState.Normal; Activate(); }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -186,7 +199,7 @@ public partial class MainWindow : Window
         if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) QueuePaths(paths);
     }
 
-    private void QueuePaths(IEnumerable<string> paths)
+    private int QueuePaths(IEnumerable<string> paths)
     {
         int n = 0;
         foreach (var p in paths)
@@ -205,6 +218,7 @@ public partial class MainWindow : Window
             }
         }
         if (n > 0) OutboxText.Text = $"已加入发送队列：{n} 个文件。" + (App.Server.Devices.Any(d => (DateTime.Now - d.Value).TotalSeconds < 45) ? "" : "（手机上线后自动接收）");
+        return n;
     }
 
     // ---------- settings ----------
