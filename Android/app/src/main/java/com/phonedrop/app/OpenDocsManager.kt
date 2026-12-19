@@ -6,7 +6,16 @@ data class OpenDoc(
     val uriStr: String,
     val name: String,
     val kind: DocKind,
-    var pdfPage: Int = 0
+    var pdfPage: Int = 0,
+    var pdfScrollOffset: Int = 0,
+    var hasPdfPos: Boolean = false,
+    var zoomScale: Float = 1f,
+    var zoomTransX: Float = 0f,
+    var zoomTransY: Float = 0f,
+    var imgScale: Float = 1f,
+    var imgTx: Float = 0f,
+    var imgTy: Float = 0f,
+    var hasImgZoom: Boolean = false
 )
 
 /** 管理应用内同时打开的多个文档标签页及当前激活索引。 */

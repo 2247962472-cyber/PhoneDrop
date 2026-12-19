@@ -199,6 +199,17 @@ class ZoomLayout @JvmOverloads constructor(
         return true
     }
 
+    fun getZoomState(): Triple<Float, Float, Float> = Triple(scale, transX, transY)
+
+    fun setZoomState(targetScale: Float, targetTransX: Float, targetTransY: Float) {
+        scale = targetScale.coerceIn(minScale, maxScale)
+        transX = targetTransX
+        transY = targetTransY
+        dragging = false
+        clampTranslation()
+        applyTransform()
+    }
+
     fun resetZoom() {
         scale = 1f
         transX = 0f

@@ -43,4 +43,32 @@ class OpenDocsManagerTest {
         assertNull(OpenDocsManager.close(0))
         assertEquals(0, OpenDocsManager.count())
     }
+
+    @Test
+    fun keepsPerTabScrollAndZoomIndependent() {
+        OpenDocsManager.openOrActivate("content://a.pdf", "a.pdf", DocKind.PDF)
+        val docA = OpenDocsManager.activeDoc()!!
+        docA.pdfPage = 2
+        docA.pdfScrollOffset = -180
+        docA.hasPdfPos = true
+        docA.zoomScale = 2.5f
+        docA.zoomTransX = -120f
+        docA.zoomTransY = 45f
+
+        OpenDocsManager.openOrActivate("content://b.pdf", "b.pdf", DocKind.PDF)
+        val docB = OpenDocsManager.activeDoc()!!
+        assertEquals(0, docB.pdfPage)
+        assertEquals(0, docB.pdfScrollOffset)
+        assertEquals(false, docB.hasPdfPos)
+        assertEquals(1f, docB.zoomScale, 0.001f)
+
+        // Switching back preserves docA's exact scroll and zoom
+        val backToA = OpenDocsManager.select(0)!!
+        assertEquals(2, backToA.pdfPage)
+        assertEquals(-180, backToA.pdfScrollOffset)
+        assertEquals(true, backToA.hasPdfPos)
+        assertEquals(2.5f, backToA.zoomScale, 0.001f)
+        assertEquals(-120f, backToA.zoomTransX, 0.001f)
+        assertEquals(45f, backToA.zoomTransY, 0.001f)
+    }
 }

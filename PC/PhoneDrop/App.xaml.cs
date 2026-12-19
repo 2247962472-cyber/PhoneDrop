@@ -30,7 +30,12 @@ public partial class App : Application
         if (!first)
         {
             if (!ForwardToRunningInstance(paths))
-                MessageBox.Show("PhoneDrop 已在运行（看看右下角托盘图标）。", "PhoneDrop");
+            {
+                var msg = paths.Count > 0
+                    ? "后台运行的 PhoneDrop 可能是旧版本或未响应。\n请先退出右下角托盘里的 PhoneDrop 后再试。"
+                    : "PhoneDrop 已在运行（看看右下角托盘图标）。";
+                MessageBox.Show(msg, "PhoneDrop");
+            }
             Shutdown(); return;
         }
         Config = AppConfig.Load();
@@ -61,9 +66,11 @@ public partial class App : Application
     private static List<string> ExtractExternalPaths(string[] args)
     {
         var list = new List<string>();
-        foreach (var a in args)
+        foreach (var raw in args)
         {
-            if (string.IsNullOrWhiteSpace(a) || a.StartsWith("--")) continue;
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            var a = raw.Trim('"', ' ');
+            if (a.Length == 0 || a.StartsWith("--")) continue;
             if (File.Exists(a) || Directory.Exists(a)) list.Add(a);
         }
         return list;
@@ -71,19 +78,26 @@ public partial class App : Application
 
     private static bool ForwardToRunningInstance(List<string> paths)
     {
-        try
+        var payload = paths.Count > 0
+            ? JsonSerializer.Serialize(paths)
+            : "SHOW";
+        var bytes = Encoding.UTF8.GetBytes(payload);
+        for (int attempt = 0; attempt < 3; attempt++)
         {
-            using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
-            client.Connect(1500);
-            var payload = paths.Count > 0
-                ? JsonSerializer.Serialize(paths)
-                : "SHOW";
-            var bytes = Encoding.UTF8.GetBytes(payload);
-            client.Write(bytes, 0, bytes.Length);
-            client.Flush();
-            return true;
+            try
+            {
+                using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
+                client.Connect(1200);
+                client.Write(bytes, 0, bytes.Length);
+                client.Flush();
+                return true;
+            }
+            catch
+            {
+                if (attempt < 2) Thread.Sleep(150);
+            }
         }
-        catch { return false; }
+        return false;
     }
 
     private async Task ListenPipeAsync(CancellationToken ct)
@@ -92,7 +106,12 @@ public partial class App : Application
         {
             try
             {
-                using var server = new NamedPipeServerStream(PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+                using var server = new NamedPipeServerStream(
+                    PipeName,
+                    PipeDirection.In,
+                    NamedPipeServerStream.MaxAllowedServerInstances,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous);
                 await server.WaitForConnectionAsync(ct);
                 using var ms = new MemoryStream();
                 await server.CopyToAsync(ms, ct);

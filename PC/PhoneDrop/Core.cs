@@ -11,8 +11,8 @@ public sealed class AppConfig
     public string Token { get; set; } = "";
     public int Port { get; set; } = 53318;
     public string ReceiveRoot { get; set; } = @"E:\PhoneDrop\Received";
-    /// <summary>Flat | Type | Month | TypeAndMonth | Device</summary>
-    public string OrganizeMode { get; set; } = "TypeAndMonth";
+    /// <summary>Flat | Type | Date | Month | TypeAndMonth | Device</summary>
+    public string OrganizeMode { get; set; } = "Date";
     public bool AutoStart { get; set; }
     public bool AutoKeepHotspot { get; set; }
     public string? AdbPath { get; set; }
@@ -163,6 +163,7 @@ public sealed class FileOrganizer
             {
                 "Flat" => root,
                 "Type" => System.IO.Path.Combine(root, CategoryOf(fname)),
+                "Date" => System.IO.Path.Combine(root, when.ToString("yyyy-MM-dd")),
                 "Month" => System.IO.Path.Combine(root, when.ToString("yyyy-MM")),
                 "Device" => System.IO.Path.Combine(root, SafeName(device)),
                 _ => System.IO.Path.Combine(root, CategoryOf(fname), when.ToString("yyyy-MM")),

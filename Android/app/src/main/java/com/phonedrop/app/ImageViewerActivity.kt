@@ -32,6 +32,7 @@ class ZoomImageView @JvmOverloads constructor(
     private var baseScale = 1f
     private val lastPoint = PointF()
     private var dragging = false
+    private var pendingZoom: Triple<Float, Float, Float>? = null
 
     init {
         scaleType = ScaleType.MATRIX
@@ -68,12 +69,54 @@ class ZoomImageView @JvmOverloads constructor(
 
     override fun setImageBitmap(bm: Bitmap?) {
         super.setImageBitmap(bm)
-        post { resetFit() }
+        if (bm == null) {
+            pendingZoom = null
+            return
+        }
+        post { applyPendingOrResetFit() }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        resetFit()
+        applyPendingOrResetFit()
+    }
+
+    fun getZoomState(): Triple<Float, Float, Float> {
+        val vals = FloatArray(9)
+        matrixValues.getValues(vals)
+        return Triple(curScale, vals[Matrix.MTRANS_X], vals[Matrix.MTRANS_Y])
+    }
+
+    fun setZoomState(targetScale: Float, targetTx: Float, targetTy: Float) {
+        val state = Triple(targetScale.coerceIn(1f, 5f), targetTx, targetTy)
+        pendingZoom = state
+        applyPendingOrResetFit()
+    }
+
+    private fun applyPendingOrResetFit() {
+        val d = drawable ?: return
+        if (width <= 0 || height <= 0 || d.intrinsicWidth <= 0 || d.intrinsicHeight <= 0) return
+        val sx = width.toFloat() / d.intrinsicWidth
+        val sy = height.toFloat() / d.intrinsicHeight
+        baseScale = min(sx, sy)
+        val pending = pendingZoom
+        if (pending != null) {
+            pendingZoom = null
+            val targetScale = pending.first.coerceIn(1f, 5f)
+            if (targetScale <= 1.01f) {
+                resetFit()
+                return
+            }
+            curScale = targetScale
+            val totalScale = baseScale * curScale
+            matrixValues.reset()
+            matrixValues.postScale(totalScale, totalScale)
+            matrixValues.postTranslate(pending.second, pending.third)
+            fixBounds()
+            imageMatrix = matrixValues
+        } else {
+            resetFit()
+        }
     }
 
     private fun resetFit() {

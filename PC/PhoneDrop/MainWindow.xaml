@@ -95,6 +95,7 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="接收整理：" VerticalAlignment="Center"/>
                     <ComboBox x:Name="ModeBox" Grid.Column="1" Width="190" HorizontalAlignment="Left" SelectionChanged="ModeBox_Changed" Margin="4,0,0,0">
+                        <ComboBoxItem Tag="Date" Content="按日期（每天一个文件夹）"/>
                         <ComboBoxItem Tag="TypeAndMonth" Content="按类型 / 月份"/>
                         <ComboBoxItem Tag="Type" Content="仅按类型"/>
                         <ComboBoxItem Tag="Month" Content="仅按月份"/>
@@ -113,7 +114,7 @@
                         <ContextMenu>
                             <MenuItem Header="打开文件" Click="HistOpen_Click"/>
                             <MenuItem Header="在文件夹中显示" Click="HistShow_Click"/>
-                            <MenuItem Header="复制文本/路径" Click="HistCopyText_Click"/>
+                            <MenuItem Header="复制" Click="HistCopyText_Click"/>
                         </ContextMenu>
                     </ListView.ContextMenu>
                     <ListView.View>

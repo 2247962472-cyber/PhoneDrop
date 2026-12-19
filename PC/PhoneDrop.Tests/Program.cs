@@ -28,12 +28,12 @@ http.DefaultRequestHeaders.Add("X-PD-Device", Uri.EscapeDataString("测试手机
 Check("token -> 200", (await http.GetAsync("/api/auth")).IsSuccessStatusCode);
 Check("device tracked", srv.Devices.ContainsKey("测试手机"));
 
-// upload 20MB, organized by type/month
+// upload 20MB, organized by date (yyyy-MM-dd)
 var data = new byte[20 * 1024 * 1024]; new Random(1).NextBytes(data);
 var up = await http.PostAsync("/api/upload?name=" + Uri.EscapeDataString("照片 1.jpg"), new ByteArrayContent(data));
 var body = await up.Content.ReadAsStringAsync();
 Check("upload ok", up.IsSuccessStatusCode && body.Contains("\"ok\":true"));
-var expect = Path.Combine(cfg.ReceiveRoot, "图片", DateTime.Now.ToString("yyyy-MM"), "照片 1.jpg");
+var expect = Path.Combine(cfg.ReceiveRoot, DateTime.Now.ToString("yyyy-MM-dd"), "照片 1.jpg");
 Check("organized path", File.Exists(expect) && new FileInfo(expect).Length == data.Length);
 Check("content identical", File.Exists(expect) && File.ReadAllBytes(expect).AsSpan().SequenceEqual(data));
 // duplicate name

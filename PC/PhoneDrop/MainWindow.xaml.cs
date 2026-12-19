@@ -274,10 +274,73 @@ public partial class MainWindow : Window
     {
         if (Sel is { } r && r.Kind != "text" && File.Exists(r.Path)) try { Process.Start("explorer.exe", $"/select,\"{r.Path}\""); } catch { }
     }
+    private static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".ico"
+    };
+
+    private static BitmapSource? LoadImageForClipboard(string path)
+    {
+        try
+        {
+            using var fs = File.OpenRead(path);
+            var decoder = BitmapDecoder.Create(fs, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            if (decoder.Frames.Count == 0) return null;
+            BitmapSource frame = decoder.Frames[0];
+            if (frame.Metadata is BitmapMetadata meta && meta.ContainsQuery("/app1/ifd/{ushort=274}"))
+            {
+                var orient = meta.GetQuery("/app1/ifd/{ushort=274}");
+                double angle = orient switch
+                {
+                    (ushort)3 => 180,
+                    (ushort)6 => 90,
+                    (ushort)8 => 270,
+                    _ => 0
+                };
+                if (angle != 0)
+                {
+                    var tb = new TransformedBitmap(frame, new System.Windows.Media.RotateTransform(angle));
+                    tb.Freeze();
+                    return tb;
+                }
+            }
+            if (frame.CanFreeze) frame.Freeze();
+            return frame;
+        }
+        catch { return null; }
+    }
+
     private void HistCopyText_Click(object s, RoutedEventArgs e)
     {
         if (Sel is not { } r) return;
-        var v = r.Kind == "text" ? r.TextContent : r.Path;
-        if (!string.IsNullOrEmpty(v)) try { Clipboard.SetText(v); OutboxText.Text = "已复制到剪贴板。"; } catch { }
+        if (r.Kind == "text")
+        {
+            if (!string.IsNullOrEmpty(r.TextContent))
+                try { Clipboard.SetText(r.TextContent); OutboxText.Text = "已复制文本到剪贴板。"; } catch { }
+            return;
+        }
+        if (string.IsNullOrEmpty(r.Path) || !File.Exists(r.Path))
+        {
+            OutboxText.Text = "文件不存在或已被移动。";
+            return;
+        }
+        try
+        {
+            var ext = Path.GetExtension(r.Path);
+            if (ImageExts.Contains(ext))
+            {
+                var bmp = LoadImageForClipboard(r.Path);
+                if (bmp != null)
+                {
+                    Clipboard.SetImage(bmp);
+                    OutboxText.Text = "已复制图片到剪贴板。";
+                    return;
+                }
+            }
+            var files = new System.Collections.Specialized.StringCollection { r.Path };
+            Clipboard.SetFileDropList(files);
+            OutboxText.Text = "已复制文件到剪贴板。";
+        }
+        catch { }
     }
 }

@@ -59,6 +59,8 @@ class DocumentViewerActivity : AppCompatActivity() {
     private var renderedDocUri: String? = null
     private var pageCount = 0
     private var currentPage = 0
+    private var currentOffset = 0
+    private var isSwitchingDoc = false
     private var loadToken = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,13 +91,22 @@ class DocumentViewerActivity : AppCompatActivity() {
         pdfList.adapter = PageAdapter()
         pdfList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (isSwitchingDoc || pageCount <= 0) return
                 val first = lm.findFirstVisibleItemPosition()
-                if (first >= 0 && first != currentPage) {
+                if (first < 0) return
+                val offset = lm.findViewByPosition(first)?.top ?: 0
+                currentOffset = offset
+                val pageChanged = first != currentPage
+                if (pageChanged) {
                     currentPage = first
-                    OpenDocsManager.activeDoc()?.let {
-                        if (it.uriStr == renderedDocUri) it.pdfPage = first
-                    }
                     updatePageLabel(first)
+                }
+                OpenDocsManager.activeDoc()?.let {
+                    if (it.uriStr == renderedDocUri) {
+                        it.pdfPage = first
+                        it.pdfScrollOffset = offset
+                        it.hasPdfPos = true
+                    }
                 }
             }
         })
@@ -133,9 +144,29 @@ class DocumentViewerActivity : AppCompatActivity() {
 
     private fun saveCurrentDocState() {
         val prevUri = renderedDocUri ?: return
-        if (pageCount > 0) {
-            OpenDocsManager.all().firstOrNull { it.uriStr == prevUri }?.pdfPage = currentPage
-            FileMetaStore.savePdfPage(this, prevUri, currentPage)
+        val prevDoc = OpenDocsManager.all().firstOrNull { it.uriStr == prevUri } ?: return
+        if (prevDoc.kind == DocKind.PDF) {
+            if (pageCount > 0) {
+                val first = lm.findFirstVisibleItemPosition()
+                if (first >= 0 && !isSwitchingDoc) {
+                    currentPage = first
+                    currentOffset = lm.findViewByPosition(first)?.top ?: 0
+                }
+                prevDoc.pdfPage = currentPage
+                prevDoc.pdfScrollOffset = currentOffset
+                prevDoc.hasPdfPos = true
+                FileMetaStore.savePdfPage(this, prevUri, currentPage)
+            }
+            val (s, tx, ty) = zoomContainer.getZoomState()
+            prevDoc.zoomScale = s
+            prevDoc.zoomTransX = tx
+            prevDoc.zoomTransY = ty
+        } else {
+            val (s, tx, ty) = ivZoom.getZoomState()
+            prevDoc.imgScale = s
+            prevDoc.imgTx = tx
+            prevDoc.imgTy = ty
+            prevDoc.hasImgZoom = true
         }
     }
 
@@ -149,6 +180,7 @@ class DocumentViewerActivity : AppCompatActivity() {
         pfd = null
         pageCount = 0
         currentPage = 0
+        currentOffset = 0
         cache.evictAll()
     }
 
@@ -179,12 +211,13 @@ class DocumentViewerActivity : AppCompatActivity() {
         }
 
         if (renderedDocUri == doc.uriStr) return
+        isSwitchingDoc = true
+        pdfList.stopScroll()
         renderedDocUri = doc.uriStr
         loadToken++
         val token = loadToken
 
         closePdfResources()
-        zoomContainer.resetZoom()
 
         if (doc.kind == DocKind.PDF) {
             zoomContainer.visibility = View.VISIBLE
@@ -193,18 +226,33 @@ class DocumentViewerActivity : AppCompatActivity() {
             tvPage.visibility = View.VISIBLE
             btnShare.visibility = View.GONE
             loadPdf(doc, uri)
+            val targetScale = doc.zoomScale
+            val targetTx = doc.zoomTransX
+            val targetTy = doc.zoomTransY
+            zoomContainer.setZoomState(targetScale, targetTx, targetTy)
+            zoomContainer.post {
+                if (!isFinishing && !isDestroyed && renderedDocUri == doc.uriStr) {
+                    zoomContainer.setZoomState(targetScale, targetTx, targetTy)
+                }
+            }
         } else {
+            zoomContainer.resetZoom()
             zoomContainer.visibility = View.GONE
             ivZoom.visibility = View.VISIBLE
             ivZoom.setImageBitmap(null)
             tvPage.visibility = View.GONE
             btnShare.visibility = View.VISIBLE
             pdfList.adapter?.notifyDataSetChanged()
+            isSwitchingDoc = false
+            val restoreZoom = if (doc.hasImgZoom) Triple(doc.imgScale, doc.imgTx, doc.imgTy) else null
             imgExec.execute {
                 val bmp = decodeBitmap(uri)
                 runOnUiThread {
                     if (isFinishing || isDestroyed || token != loadToken) return@runOnUiThread
                     if (bmp != null) {
+                        if (restoreZoom != null) {
+                            ivZoom.setZoomState(restoreZoom.first, restoreZoom.second, restoreZoom.third)
+                        }
                         ivZoom.setImageBitmap(bmp)
                     } else {
                         Toast.makeText(this, "无法解码图片：${doc.name}", Toast.LENGTH_SHORT).show()
@@ -227,6 +275,7 @@ class DocumentViewerActivity : AppCompatActivity() {
             LocalFileRepo.openExternal(this, uri, "application/pdf")
             val idx = OpenDocsManager.activeIdx()
             renderedDocUri = null
+            isSwitchingDoc = false
             if (idx >= 0) OpenDocsManager.close(idx)
             if (OpenDocsManager.activeDoc() == null) finish() else renderActiveDocument()
             return
@@ -236,18 +285,32 @@ class DocumentViewerActivity : AppCompatActivity() {
             Toast.makeText(this, "PDF 没有可显示页面", Toast.LENGTH_SHORT).show()
             val idx = OpenDocsManager.activeIdx()
             renderedDocUri = null
+            isSwitchingDoc = false
             if (idx >= 0) OpenDocsManager.close(idx)
             if (OpenDocsManager.activeDoc() == null) finish() else renderActiveDocument()
             return
         }
 
-        pdfList.adapter?.notifyDataSetChanged()
-        val savedPage = (if (doc.pdfPage > 0) doc.pdfPage else FileMetaStore.getPdfPage(this, doc.uriStr))
+        val savedPage = (if (doc.hasPdfPos) doc.pdfPage else FileMetaStore.getPdfPage(this, doc.uriStr))
             .coerceIn(0, pageCount - 1)
+        val savedOffset = if (doc.hasPdfPos && savedPage == doc.pdfPage) doc.pdfScrollOffset else 0
         currentPage = savedPage
+        currentOffset = savedOffset
         doc.pdfPage = savedPage
+        doc.pdfScrollOffset = savedOffset
+        doc.hasPdfPos = true
         updatePageLabel(savedPage)
-        pdfList.scrollToPosition(savedPage)
+
+        pdfList.stopScroll()
+        pdfList.adapter?.notifyDataSetChanged()
+        lm.scrollToPositionWithOffset(savedPage, savedOffset)
+        pdfList.post {
+            if (!isFinishing && !isDestroyed && renderedDocUri == doc.uriStr) {
+                pdfList.stopScroll()
+                lm.scrollToPositionWithOffset(savedPage, savedOffset)
+                isSwitchingDoc = false
+            }
+        }
     }
 
     private fun rebuildTabs() {
